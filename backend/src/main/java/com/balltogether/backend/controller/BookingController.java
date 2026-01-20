@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/bookings")
@@ -28,7 +29,8 @@ public class BookingController {
 
     @GetMapping("/occupied/{locationId}")
     public ResponseEntity<List<Event>> getOccupiedSlots(@PathVariable Long locationId) {
-        return ResponseEntity.ok(eventRepository.findFutureEventsByLocation(locationId));
+        // Foloseste SQL native cu JOIN
+        return ResponseEntity.ok(eventRepository.findFutureEventsByLocationNative(locationId, LocalDateTime.now()));
     }
 
     @PostMapping("/confirm")
@@ -37,45 +39,71 @@ public class BookingController {
             LocalDateTime start = LocalDateTime.parse(request.getStartTime());
             LocalDateTime end = LocalDateTime.parse(request.getEndTime());
 
-            // Check for overlapping bookings
-            boolean isOccupied = eventRepository.existsOverlappingEvent(request.getLocationId(), start, end);
+            // Verificare suprapunere cu SQL native
+            boolean isOccupied = eventRepository.existsOverlappingEventNative(request.getLocationId(), start, end);
             if (isOccupied) {
                 return ResponseEntity.badRequest().body("Selected time slot is already booked.");
             }
 
-            // Create event
-            Event event = new Event();
+            // Verificare utilizator cu SQL native
+            Optional<Users> hostOpt = userRepository.findByIdNative(request.getUserId());
+            if (hostOpt.isEmpty()) {
+                return ResponseEntity.badRequest().body("User not found");
+            }
             
-            Users host = userRepository.findById(request.getUserId())
-                    .orElseThrow(() -> new RuntimeException("User not found"));
-            event.setHost(host);
-            
-            Location location = locationRepository.findById(request.getLocationId())
-                    .orElseThrow(() -> new RuntimeException("Location not found"));
-            event.setLocation(location);
+            // Verificare locatie cu SQL native
+            Optional<Location> locationOpt = locationRepository.findByIdNative(request.getLocationId());
+            if (locationOpt.isEmpty()) {
+                return ResponseEntity.badRequest().body("Location not found");
+            }
 
-            // Set referee if provided
+            // Verifica si seteaza arbitrul daca e specificat
+            Long refereeId = null;
             if (request.getRefereeId() != null) {
-                boolean refereeIsBusy = eventRepository.existsOverlappingEventForReferee(
+                // Verificare disponibilitate arbitru cu SQL native
+                boolean refereeIsBusy = eventRepository.existsOverlappingEventForRefereeNative(
                         request.getRefereeId(), start, end);
                 if (refereeIsBusy) {
                     return ResponseEntity.badRequest().body("Selected referee is not available during this time slot.");
                 }
                 
-                Referee referee = refereeRepository.findById(request.getRefereeId())
-                        .orElseThrow(() -> new RuntimeException("Referee not found"));
-                event.setReferee(referee);
+                Optional<Referee> refereeOpt = refereeRepository.findByIdNative(request.getRefereeId());
+                if (refereeOpt.isEmpty()) {
+                    return ResponseEntity.badRequest().body("Referee not found");
+                }
+                refereeId = request.getRefereeId();
             }
             
-            event.setStartTime(start);
-            event.setEndTime(end);
-            event.setStatus("PLANNED");
+            // INSERT SQL native pentru eveniment
+            if (refereeId != null) {
+                // Cu arbitru
+                eventRepository.insertEventWithRefereeNative(
+                    request.getUserId(),
+                    request.getLocationId(),
+                    request.getSportId() != null ? request.getSportId() : 1L,  // Default sport ID
+                    refereeId,
+                    start,
+                    end,
+                    "PLANNED"
+                );
+            } else {
+                // Fara arbitru
+                eventRepository.insertEventNative(
+                    request.getUserId(),
+                    request.getLocationId(),
+                    request.getSportId() != null ? request.getSportId() : 1L,  // Default sport ID
+                    start,
+                    end,
+                    "PLANNED"
+                );
+            }
             
-            Event savedEvent = eventRepository.save(event);
+            // Obtine ID-ul evenimentului nou creat
+            Long newEventId = eventRepository.getLastInsertedId();
             
             Map<String, Object> response = new HashMap<>();
             response.put("message", "Booking confirmed!");
-            response.put("eventId", savedEvent.getId());
+            response.put("eventId", newEventId);
             
             return ResponseEntity.ok(response);
         } catch (Exception e) {

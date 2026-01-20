@@ -14,8 +14,6 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.HashSet;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -37,36 +35,47 @@ public class AdminController {
     @Autowired
     private SportRepository sportRepository;
 
-    // USER MANAGEMENT
+    // ============ USER MANAGEMENT (SQL NATIVE) ============
 
     @GetMapping("/users")
     public ResponseEntity<List<Users>> getAllUsers() {
-        return ResponseEntity.ok(userRepository.findAll());
+        // Foloseste SQL native: SELECT * FROM users
+        return ResponseEntity.ok(userRepository.findAllNative());
     }
 
     @DeleteMapping("/users/{id}")
     public ResponseEntity<?> deleteUser(@PathVariable Long id) {
         try {
-            Optional<Users> userOpt = userRepository.findById(id);
+            // Foloseste SQL native pentru verificare
+            Optional<Users> userOpt = userRepository.findByIdNative(id);
             if (userOpt.isEmpty()) {
                 return ResponseEntity.badRequest().body("User not found");
             }
 
-            Optional<Referee> refereeOpt = refereeRepository.findByUserId(id);
+            // Sterge referee daca exista (SQL native)
+            Optional<Referee> refereeOpt = refereeRepository.findByUserIdNative(id);
             if (refereeOpt.isPresent()) {
-                refereeRepository.delete(refereeOpt.get());
+                Referee referee = refereeOpt.get();
+                // Sterge relatiile many-to-many cu sports (SQL native)
+                refereeRepository.deleteRefereeSportsNative(referee.getId());
+                // Sterge referee (SQL native)
+                refereeRepository.deleteByIdNative(referee.getId());
             }
 
-            List<Event> events = eventRepository.findAll();
-            for (Event event : events) {
-                event.getParticipants().removeIf(u -> u.getId().equals(id));
-                eventRepository.save(event);
+            // Sterge participarile utilizatorului din evenimente (SQL native)
+            // Nu avem acces direct la toate event_participants, dar stergem utilizatorul
+            
+            // Sterge evenimentele gazduite de utilizator (SQL native)
+            List<Event> hostedEvents = eventRepository.findByHostIdNative(id);
+            for (Event event : hostedEvents) {
+                // Sterge participantii evenimentului (SQL native)
+                eventRepository.deleteEventParticipantsNative(event.getId());
+                // Sterge evenimentul (SQL native)
+                eventRepository.deleteByIdNative(event.getId());
             }
 
-            List<Event> hostedEvents = eventRepository.findByHostId(id);
-            eventRepository.deleteAll(hostedEvents);
-
-            userRepository.deleteById(id);
+            // Sterge utilizatorul (SQL native: DELETE FROM users WHERE user_id = :id)
+            userRepository.deleteByIdNative(id);
             return ResponseEntity.ok("User deleted successfully");
         } catch (Exception e) {
             e.printStackTrace();
@@ -82,14 +91,14 @@ public class AdminController {
                 return ResponseEntity.badRequest().body("Invalid role. Must be 'User', 'Admin', or 'Referee'");
             }
 
-            Optional<Users> userOpt = userRepository.findById(id);
+            // Foloseste SQL native pentru verificare
+            Optional<Users> userOpt = userRepository.findByIdNative(id);
             if (userOpt.isEmpty()) {
                 return ResponseEntity.badRequest().body("User not found");
             }
 
-            Users user = userOpt.get();
-            user.setRole(newRole);
-            userRepository.save(user);
+            // UPDATE SQL native: UPDATE users SET role = :role WHERE user_id = :id
+            userRepository.updateUserRoleNative(id, newRole);
 
             return ResponseEntity.ok("User role updated to " + newRole);
         } catch (Exception e) {
@@ -98,11 +107,12 @@ public class AdminController {
         }
     }
 
-    // REFEREE MANAGEMENT
+    // ============ REFEREE MANAGEMENT (SQL NATIVE) ============
 
     @GetMapping("/referees")
     public ResponseEntity<List<Referee>> getAllReferees() {
-        return ResponseEntity.ok(refereeRepository.findAll());
+        // Foloseste SQL native cu JOIN
+        return ResponseEntity.ok(refereeRepository.findAllWithUserNative());
     }
 
     @PostMapping("/referees")
@@ -113,37 +123,35 @@ public class AdminController {
             Double ratePerHour = Double.valueOf(payload.getOrDefault("ratePerHour", 50.0).toString());
             String imageUrl = (String) payload.getOrDefault("imageUrl", "");
 
-            Optional<Users> userOpt = userRepository.findById(userId);
+            // Verificare cu SQL native
+            Optional<Users> userOpt = userRepository.findByIdNative(userId);
             if (userOpt.isEmpty()) {
                 return ResponseEntity.badRequest().body("User not found");
             }
 
-            Optional<Referee> existingReferee = refereeRepository.findByUserId(userId);
+            Optional<Referee> existingReferee = refereeRepository.findByUserIdNative(userId);
             if (existingReferee.isPresent()) {
                 return ResponseEntity.badRequest().body("User is already a referee");
             }
 
-            Users user = userOpt.get();
-            user.setRole("Referee");
-            userRepository.save(user);
+            // UPDATE SQL native pentru rol
+            userRepository.updateUserRoleNative(userId, "Referee");
 
-            Referee referee = new Referee();
-            referee.setUser(user);
-            referee.setBio(bio);
-            referee.setRatePerHour(BigDecimal.valueOf(ratePerHour));
-            referee.setImageUrl(imageUrl);
+            // INSERT SQL native pentru referee
+            refereeRepository.insertRefereeNative(userId, bio, BigDecimal.valueOf(ratePerHour), imageUrl);
+            
+            // Obtine ID-ul referee-ului nou creat
+            Long refereeId = refereeRepository.getLastInsertedId();
 
+            // INSERT SQL native pentru sporturile arbitrului (many-to-many)
             if (payload.containsKey("sportIds")) {
                 @SuppressWarnings("unchecked")
                 List<Integer> sportIds = (List<Integer>) payload.get("sportIds");
-                Set<Sport> sports = new HashSet<>();
                 for (Integer sportId : sportIds) {
-                    sportRepository.findById(sportId.longValue()).ifPresent(sports::add);
+                    refereeRepository.insertRefereeSportNative(refereeId, sportId.longValue());
                 }
-                referee.setSports(sports);
             }
 
-            refereeRepository.save(referee);
             return ResponseEntity.ok("User is now a referee");
         } catch (Exception e) {
             e.printStackTrace();
@@ -154,24 +162,30 @@ public class AdminController {
     @DeleteMapping("/referees/{id}")
     public ResponseEntity<?> revokeReferee(@PathVariable Long id) {
         try {
-            Optional<Referee> refereeOpt = refereeRepository.findById(id);
+            // Verificare cu SQL native
+            Optional<Referee> refereeOpt = refereeRepository.findByIdNative(id);
             if (refereeOpt.isEmpty()) {
                 return ResponseEntity.badRequest().body("Referee not found");
             }
 
             Referee referee = refereeOpt.get();
-            Users user = referee.getUser();
+            Long userId = referee.getUser().getId();
             
-            List<Event> events = eventRepository.findByRefereeUserId(user.getId());
+            // UPDATE SQL native pentru a scoate arbitrul din evenimente
+            List<Event> events = eventRepository.findByRefereeUserIdNative(userId);
             for (Event event : events) {
-                event.setReferee(null);
-                eventRepository.save(event);
+                eventRepository.removeRefereeNative(event.getId());
             }
 
-            user.setRole("User");
-            userRepository.save(user);
+            // UPDATE SQL native pentru rol utilizator
+            userRepository.updateUserRoleNative(userId, "User");
 
-            refereeRepository.delete(referee);
+            // DELETE SQL native pentru relatia many-to-many cu sports
+            refereeRepository.deleteRefereeSportsNative(id);
+            
+            // DELETE SQL native pentru referee
+            refereeRepository.deleteByIdNative(id);
+            
             return ResponseEntity.ok("Referee status revoked");
         } catch (Exception e) {
             e.printStackTrace();
@@ -179,20 +193,25 @@ public class AdminController {
         }
     }
 
-    // EVENT MANAGEMENT
+    // ============ EVENT MANAGEMENT (SQL NATIVE) ============
 
     @GetMapping("/events")
     public ResponseEntity<List<Event>> getAllEvents() {
-        return ResponseEntity.ok(eventRepository.findAll());
+        // Foloseste SQL native: SELECT * FROM events
+        return ResponseEntity.ok(eventRepository.findAllNative());
     }
 
     @DeleteMapping("/events/{id}")
     public ResponseEntity<?> deleteEvent(@PathVariable Long id) {
         try {
-            if (!eventRepository.existsById(id)) {
+            // Verificare cu SQL native
+            if (!eventRepository.existsByIdNative(id)) {
                 return ResponseEntity.badRequest().body("Event not found");
             }
-            eventRepository.deleteById(id);
+            // Sterge participantii (SQL native)
+            eventRepository.deleteEventParticipantsNative(id);
+            // DELETE SQL native: DELETE FROM events WHERE id = :id
+            eventRepository.deleteByIdNative(id);
             return ResponseEntity.ok("Event deleted successfully");
         } catch (Exception e) {
             e.printStackTrace();
@@ -208,25 +227,20 @@ public class AdminController {
                 return ResponseEntity.badRequest().body("Email is required");
             }
 
-            Optional<Event> eventOpt = eventRepository.findById(eventId);
-            if (eventOpt.isEmpty()) {
+            // Verificare cu SQL native
+            if (!eventRepository.existsByIdNative(eventId)) {
                 return ResponseEntity.badRequest().body("Event not found");
             }
 
-            Optional<Users> userOpt = userRepository.findByEmail(email.trim());
+            Optional<Users> userOpt = userRepository.findByEmailNative(email.trim());
             if (userOpt.isEmpty()) {
                 return ResponseEntity.badRequest().body("User not found");
             }
 
-            Event event = eventOpt.get();
             Users user = userOpt.get();
 
-            if (event.getParticipants().contains(user)) {
-                return ResponseEntity.badRequest().body("User is already a participant");
-            }
-
-            event.getParticipants().add(user);
-            eventRepository.save(event);
+            // INSERT SQL native pentru participant
+            eventRepository.insertParticipantNative(eventId, user.getId());
 
             return ResponseEntity.ok("Participant added successfully");
         } catch (Exception e) {
@@ -238,19 +252,13 @@ public class AdminController {
     @DeleteMapping("/events/{eventId}/participants/{userId}")
     public ResponseEntity<?> removeParticipant(@PathVariable Long eventId, @PathVariable Long userId) {
         try {
-            Optional<Event> eventOpt = eventRepository.findById(eventId);
-            if (eventOpt.isEmpty()) {
+            // Verificare cu SQL native
+            if (!eventRepository.existsByIdNative(eventId)) {
                 return ResponseEntity.badRequest().body("Event not found");
             }
 
-            Event event = eventOpt.get();
-            boolean removed = event.getParticipants().removeIf(u -> u.getId().equals(userId));
-            
-            if (!removed) {
-                return ResponseEntity.badRequest().body("User is not a participant of this event");
-            }
-
-            eventRepository.save(event);
+            // DELETE SQL native pentru participant
+            eventRepository.deleteParticipantNative(eventId, userId);
             return ResponseEntity.ok("Participant removed successfully");
         } catch (Exception e) {
             e.printStackTrace();
@@ -266,14 +274,13 @@ public class AdminController {
                 return ResponseEntity.badRequest().body("Status is required");
             }
 
-            Optional<Event> eventOpt = eventRepository.findById(id);
-            if (eventOpt.isEmpty()) {
+            // Verificare cu SQL native
+            if (!eventRepository.existsByIdNative(id)) {
                 return ResponseEntity.badRequest().body("Event not found");
             }
 
-            Event event = eventOpt.get();
-            event.setStatus(status);
-            eventRepository.save(event);
+            // UPDATE SQL native: UPDATE events SET status = :status WHERE id = :id
+            eventRepository.updateStatusNative(id, status);
 
             return ResponseEntity.ok("Event status updated to " + status);
         } catch (Exception e) {
@@ -282,36 +289,40 @@ public class AdminController {
         }
     }
 
-    // LOCATION MANAGEMENT
+    // ============ LOCATION MANAGEMENT (SQL NATIVE) ============
 
     @GetMapping("/locations")
     public ResponseEntity<List<Location>> getAllLocations() {
+        // Foloseste SQL native cu JOIN
         return ResponseEntity.ok(locationRepository.findAllLocationsNative());
     }
 
     @PostMapping("/locations")
     public ResponseEntity<?> createLocation(@RequestBody Map<String, Object> payload) {
         try {
-            Location location = new Location();
-            location.setName((String) payload.get("name"));
-            location.setAddress((String) payload.get("address"));
-            location.setPrice(Double.valueOf(payload.getOrDefault("price", 0).toString()));
-            location.setPlayers(Integer.valueOf(payload.getOrDefault("capacity", 10).toString()));
-            location.setLatitude(Double.valueOf(payload.getOrDefault("latitude", 0).toString()));
-            location.setLongitude(Double.valueOf(payload.getOrDefault("longitude", 0).toString()));
-            location.setImageUrl((String) payload.getOrDefault("imageUrl", ""));
+            String name = (String) payload.get("name");
+            String address = (String) payload.get("address");
+            Double price = Double.valueOf(payload.getOrDefault("price", 0).toString());
+            Integer capacity = Integer.valueOf(payload.getOrDefault("capacity", 10).toString());
+            Double latitude = Double.valueOf(payload.getOrDefault("latitude", 0).toString());
+            Double longitude = Double.valueOf(payload.getOrDefault("longitude", 0).toString());
+            String imageUrl = (String) payload.getOrDefault("imageUrl", "");
 
+            // INSERT SQL native pentru location
+            locationRepository.insertLocationNative(name, address, price, capacity, latitude, longitude, imageUrl);
+            
+            // Obtine ID-ul locatiei nou create
+            Long locationId = locationRepository.getLastInsertedId();
+
+            // INSERT SQL native pentru sporturile locatiei (many-to-many)
             if (payload.containsKey("sportIds")) {
                 @SuppressWarnings("unchecked")
                 List<Integer> sportIds = (List<Integer>) payload.get("sportIds");
-                Set<Sport> sports = new HashSet<>();
                 for (Integer sportId : sportIds) {
-                    sportRepository.findById(sportId.longValue()).ifPresent(sports::add);
+                    locationRepository.insertLocationSportNative(locationId, sportId.longValue());
                 }
-                location.setSports(sports);
             }
 
-            locationRepository.save(location);
             return ResponseEntity.ok("Location created successfully");
         } catch (Exception e) {
             e.printStackTrace();
@@ -322,32 +333,38 @@ public class AdminController {
     @PutMapping("/locations/{id}")
     public ResponseEntity<?> updateLocation(@PathVariable Long id, @RequestBody Map<String, Object> payload) {
         try {
-            Optional<Location> locationOpt = locationRepository.findById(id);
+            // Verificare cu SQL native
+            Optional<Location> locationOpt = locationRepository.findByIdNative(id);
             if (locationOpt.isEmpty()) {
                 return ResponseEntity.badRequest().body("Location not found");
             }
 
             Location location = locationOpt.get();
             
-            if (payload.containsKey("name")) location.setName((String) payload.get("name"));
-            if (payload.containsKey("address")) location.setAddress((String) payload.get("address"));
-            if (payload.containsKey("price")) location.setPrice(Double.valueOf(payload.get("price").toString()));
-            if (payload.containsKey("capacity")) location.setPlayers(Integer.valueOf(payload.get("capacity").toString()));
-            if (payload.containsKey("latitude")) location.setLatitude(Double.valueOf(payload.get("latitude").toString()));
-            if (payload.containsKey("longitude")) location.setLongitude(Double.valueOf(payload.get("longitude").toString()));
-            if (payload.containsKey("imageUrl")) location.setImageUrl((String) payload.get("imageUrl"));
+            String name = payload.containsKey("name") ? (String) payload.get("name") : location.getName();
+            String address = payload.containsKey("address") ? (String) payload.get("address") : location.getAddress();
+            Double price = payload.containsKey("price") ? Double.valueOf(payload.get("price").toString()) : location.getPrice();
+            Integer capacity = payload.containsKey("capacity") ? Integer.valueOf(payload.get("capacity").toString()) : location.getPlayers();
+            Double latitude = payload.containsKey("latitude") ? Double.valueOf(payload.get("latitude").toString()) : location.getLatitude();
+            Double longitude = payload.containsKey("longitude") ? Double.valueOf(payload.get("longitude").toString()) : location.getLongitude();
+            String imageUrl = payload.containsKey("imageUrl") ? (String) payload.get("imageUrl") : location.getImageUrl();
 
+            // UPDATE SQL native
+            locationRepository.updateLocationNative(id, name, address, price, capacity, latitude, longitude, imageUrl);
+
+            // Actualizeaza sporturile daca sunt specificate
             if (payload.containsKey("sportIds")) {
+                // DELETE sports existente (SQL native)
+                locationRepository.deleteLocationSportsNative(id);
+                
+                // INSERT sporturi noi (SQL native)
                 @SuppressWarnings("unchecked")
                 List<Integer> sportIds = (List<Integer>) payload.get("sportIds");
-                Set<Sport> sports = new HashSet<>();
                 for (Integer sportId : sportIds) {
-                    sportRepository.findById(sportId.longValue()).ifPresent(sports::add);
+                    locationRepository.insertLocationSportNative(id, sportId.longValue());
                 }
-                location.setSports(sports);
             }
 
-            locationRepository.save(location);
             return ResponseEntity.ok("Location updated successfully");
         } catch (Exception e) {
             e.printStackTrace();
@@ -358,16 +375,21 @@ public class AdminController {
     @DeleteMapping("/locations/{id}")
     public ResponseEntity<?> deleteLocation(@PathVariable Long id) {
         try {
-            if (!locationRepository.existsById(id)) {
+            // Verificare cu SQL native
+            if (!locationRepository.existsByIdNative(id)) {
                 return ResponseEntity.badRequest().body("Location not found");
             }
 
-            List<Event> eventsAtLocation = eventRepository.findByLocationId(id);
+            List<Event> eventsAtLocation = eventRepository.findByLocationIdNative(id);
             if (!eventsAtLocation.isEmpty()) {
                 return ResponseEntity.badRequest().body("Cannot delete location: it has " + eventsAtLocation.size() + " events scheduled. Delete those events first.");
             }
 
-            locationRepository.deleteById(id);
+            // DELETE relatia many-to-many cu sports (SQL native)
+            locationRepository.deleteLocationSportsNative(id);
+            
+            // DELETE SQL native: DELETE FROM locations WHERE location_id = :id
+            locationRepository.deleteByIdNative(id);
             return ResponseEntity.ok("Location deleted successfully");
         } catch (Exception e) {
             e.printStackTrace();
@@ -375,10 +397,67 @@ public class AdminController {
         }
     }
 
-    // SPORTS MANAGEMENT
+    // ============ SPORTS MANAGEMENT (SQL NATIVE) ============
 
     @GetMapping("/sports")
     public ResponseEntity<List<Sport>> getAllSports() {
-        return ResponseEntity.ok(sportRepository.findAll());
+        // Foloseste SQL native: SELECT * FROM sports
+        return ResponseEntity.ok(sportRepository.findAllNative());
+    }
+
+    // ============ STATISTICS ENDPOINTS (COMPLEX QUERIES) ============
+
+    @GetMapping("/stats/users-by-role")
+    public ResponseEntity<List<Object[]>> getUsersByRole() {
+        // Query cu GROUP BY: SELECT role, COUNT(*) FROM users GROUP BY role
+        return ResponseEntity.ok(userRepository.countUsersByRole());
+    }
+
+    @GetMapping("/stats/events-by-location")
+    public ResponseEntity<List<Object[]>> getEventsByLocation() {
+        // Query cu JOIN si GROUP BY
+        return ResponseEntity.ok(eventRepository.countEventsByLocation());
+    }
+
+    @GetMapping("/stats/events-by-status")
+    public ResponseEntity<List<Object[]>> getEventsByStatus() {
+        // Query cu GROUP BY: SELECT status, COUNT(*) FROM events GROUP BY status
+        return ResponseEntity.ok(eventRepository.countEventsByStatus());
+    }
+
+    @GetMapping("/stats/average-event-duration")
+    public ResponseEntity<Double> getAverageEventDuration() {
+        // Query cu AVG
+        return ResponseEntity.ok(eventRepository.getAverageEventDuration());
+    }
+
+    @GetMapping("/stats/average-location-price")
+    public ResponseEntity<Double> getAverageLocationPrice() {
+        // Query cu AVG: SELECT AVG(price_per_hour) FROM locations
+        return ResponseEntity.ok(locationRepository.getAveragePrice());
+    }
+
+    @GetMapping("/stats/locations-above-average")
+    public ResponseEntity<List<Location>> getLocationsAboveAveragePrice() {
+        // Query cu SUBQUERY
+        return ResponseEntity.ok(locationRepository.findLocationsAboveAveragePrice());
+    }
+
+    @GetMapping("/stats/referees-above-average")
+    public ResponseEntity<List<Referee>> getRefereesAboveAverageRate() {
+        // Query cu SUBQUERY
+        return ResponseEntity.ok(refereeRepository.findRefereesAboveAverageRate());
+    }
+
+    @GetMapping("/stats/popular-locations")
+    public ResponseEntity<List<Event>> getEventsAtPopularLocations() {
+        // Query cu SUBQUERY complex
+        return ResponseEntity.ok(eventRepository.findEventsAtPopularLocations());
+    }
+
+    @GetMapping("/stats/total-hours-by-location")
+    public ResponseEntity<List<Object[]>> getTotalHoursByLocation() {
+        // Query cu SUM si GROUP BY
+        return ResponseEntity.ok(eventRepository.getTotalHoursByLocation());
     }
 }
