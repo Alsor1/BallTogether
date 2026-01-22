@@ -48,6 +48,12 @@ const Navbar: React.FC = () => {
         <Link to="/" className="nav-link">Home</Link>
         <Link to="/fields" className="nav-link">📍 Fields</Link>
         <Link to="/referees" className="nav-link">👥 Referees</Link>
+
+        {/* Functionalități noi */}
+        <Link to="/premium-locations" className="nav-link">💎 Locații Premium</Link>
+        <Link to="/popular-events" className="nav-link">🔥 Evenimente Populare</Link>
+        <Link to="/active-hosts" className="nav-link">🏅 Gazde Active</Link>
+        <Link to="/premium-referees" className="nav-link">⭐ Arbitri Premium</Link>
         
         {/* Conditional Rendering based on Auth State */}
         {isLoggedIn ? (

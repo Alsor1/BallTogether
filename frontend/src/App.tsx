@@ -10,6 +10,10 @@ import LoginPage from './LoginPage';
 import Dashboard from './Dashboard';
 import Footer from './Footer';
 import FieldsPage from './FieldPage';
+import PremiumLocationsPage from './PremiumLocationsPage';
+import PopularEventsPage from './PopularEventsPage';
+import ActiveHostsPage from './ActiveHostsPage';
+import PremiumRefereesPage from './PremiumRefereesPage';
 import BookingPage from './BookingPage';
 import RefereesPage from './RefereesPage';
 import AdminPage from './AdminPage';
@@ -36,6 +40,11 @@ const App: React.FC = () => {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/referees" element={<RefereesPage />} />
             <Route path="/admin" element={<AdminPage />} />
+            <Route path="/premium-locations" element={<PremiumLocationsPage />} />
+            <Route path="/popular-events" element={<PopularEventsPage />} />
+            <Route path="/active-hosts" element={<ActiveHostsPage />} />
+            <Route path="/premium-referees" element={<PremiumRefereesPage />} />
+            <Route path="/premium-locations" element={<PremiumLocationsPage />} />
           </Routes>
         </main>
 
