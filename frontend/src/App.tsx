@@ -17,6 +17,8 @@ import PremiumRefereesPage from './PremiumRefereesPage';
 import BookingPage from './BookingPage';
 import RefereesPage from './RefereesPage';
 import AdminPage from './AdminPage';
+import TopLocationsByMonthPage from './TopLocationsByMonthPage';
+import LocationsWithoutEventsPage from './LocationsWithoutEventsPage';
 import './App.css';
 
 const App: React.FC = () => {
@@ -44,7 +46,8 @@ const App: React.FC = () => {
             <Route path="/popular-events" element={<PopularEventsPage />} />
             <Route path="/active-hosts" element={<ActiveHostsPage />} />
             <Route path="/premium-referees" element={<PremiumRefereesPage />} />
-            <Route path="/premium-locations" element={<PremiumLocationsPage />} />
+            <Route path="/top-locations-by-month" element={<TopLocationsByMonthPage />} />
+            <Route path="/locations-without-events" element={<LocationsWithoutEventsPage />} />
           </Routes>
         </main>
 

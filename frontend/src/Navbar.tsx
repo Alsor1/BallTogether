@@ -54,6 +54,10 @@ const Navbar: React.FC = () => {
         <Link to="/popular-events" className="nav-link">🔥 Evenimente Populare</Link>
         <Link to="/active-hosts" className="nav-link">🏅 Gazde Active</Link>
         <Link to="/premium-referees" className="nav-link">⭐ Arbitri Premium</Link>
+
+        <Link to="/top-locations-by-month" className="nav-link">🏆 Top Locații/Lună</Link>
+
+        <Link to="/locations-without-events" className="nav-link">🚫 Locații fără evenimente</Link>
         
         {/* Conditional Rendering based on Auth State */}
         {isLoggedIn ? (

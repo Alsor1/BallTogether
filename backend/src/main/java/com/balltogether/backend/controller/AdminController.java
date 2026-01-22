@@ -38,7 +38,6 @@ public class AdminController {
     @Autowired
     private BookingRepository bookingRepository;
 
-    // ============ USER MANAGEMENT (SQL NATIVE) ============
 
     @GetMapping("/users")
     public ResponseEntity<List<Users>> getAllUsers() {
@@ -145,7 +144,6 @@ public class AdminController {
         }
     }
 
-    // ============ REFEREE MANAGEMENT (SQL NATIVE) ============
 
     @GetMapping("/referees")
     public ResponseEntity<List<Referee>> getAllReferees() {
@@ -231,7 +229,6 @@ public class AdminController {
         }
     }
 
-    // ============ EVENT MANAGEMENT (SQL NATIVE) ============
 
     @GetMapping("/events")
     public ResponseEntity<List<Event>> getAllEvents() {
@@ -364,8 +361,6 @@ public class AdminController {
         }
     }
 
-    // ============ LOCATION MANAGEMENT (SQL NATIVE) ============
-
     @GetMapping("/locations")
     public ResponseEntity<List<Location>> getAllLocations() {
         // Foloseste SQL native cu JOIN
@@ -472,15 +467,11 @@ public class AdminController {
         }
     }
 
-    // ============ SPORTS MANAGEMENT (SQL NATIVE) ============
-
     @GetMapping("/sports")
     public ResponseEntity<List<Sport>> getAllSports() {
         // Foloseste SQL native: SELECT * FROM sports
         return ResponseEntity.ok(sportRepository.findAllNative());
     }
-
-    // ============ STATISTICS ENDPOINTS (COMPLEX QUERIES) ============
 
     @GetMapping("/stats/users-by-role")
     public ResponseEntity<List<Object[]>> getUsersByRole() {
@@ -535,4 +526,21 @@ public class AdminController {
         // Query cu SUM si GROUP BY
         return ResponseEntity.ok(eventRepository.getTotalHoursByLocation());
     }
+
+    // Endpoint NOU adăugat pentru a rezolva problema ActiveHostsPage
+    // Se bazează pe query-ul 6.2 din documentația SQL
+    @GetMapping("/stats/active-hosts")
+    public ResponseEntity<?> getActiveHosts() {
+        // Presupunem un prag de minim 2 evenimente pentru a fi "activ"
+        return ResponseEntity.ok(eventRepository.findActiveHosts(2));
+    }
+
+    @GetMapping("/stats/top-locations-by-month")
+    public ResponseEntity<List<Object[]>> getTopLocationsByMonth(
+            @RequestParam int year,
+            @RequestParam int month
+    ) {
+        return ResponseEntity.ok(locationRepository.findTop5LocationsByHoursForMonth(year, month));
+    }
 }
+

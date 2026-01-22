@@ -19,7 +19,6 @@ import java.util.Optional;
 @Repository
 public interface EventRepository extends JpaRepository<Event, Long> {
 
-    // ============ SELECT QUERIES WITH JOINS (SQL NATIVE) ============
 
     // Query simplu - toate evenimentele
     @Query(value = "SELECT * FROM events", nativeQuery = true)
@@ -76,7 +75,6 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                    "LEFT JOIN referees r ON e.referee_id = r.referee_id", nativeQuery = true)
     List<Object[]> findAllEventsWithDetailsNative();
 
-    // ============ INSERT QUERIES (SQL NATIVE) ============
 
     @Modifying
     @Transactional
@@ -112,7 +110,6 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Query(value = "INSERT INTO event_participants (event_id, user_id) VALUES (:eventId, :userId)", nativeQuery = true)
     void insertParticipantNative(@Param("eventId") Long eventId, @Param("userId") Long userId);
 
-    // ============ UPDATE QUERIES (SQL NATIVE) ============
 
     @Modifying
     @Transactional
@@ -136,7 +133,6 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                                @Param("startTime") LocalDateTime startTime, 
                                @Param("endTime") LocalDateTime endTime);
 
-    // ============ DELETE QUERIES (SQL NATIVE) ============
 
     @Modifying
     @Transactional
@@ -164,7 +160,6 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Query(value = "DELETE FROM events WHERE host_user_id = :hostId", nativeQuery = true)
     void deleteByHostIdNative(@Param("hostId") Long hostId);
 
-    // ============ COMPLEX QUERIES (SQL NATIVE) ============
 
     // Query 1 cu GROUP BY - numara evenimente pe locatie
     @Query(value = "SELECT l.name, COUNT(e.event_id) as event_count FROM events e " +
@@ -215,8 +210,6 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Query(value = "SELECT * FROM events WHERE start_time = (SELECT MAX(start_time) FROM events)", nativeQuery = true)
     Optional<Event> findLatestEvent();
 
-    // ============ VALIDATION QUERIES (SQL NATIVE) ============
-
     // Verifica suprapunere evenimente pentru locatie
     @Query(value = "SELECT COUNT(*) > 0 FROM events " +
                    "WHERE location_id = :locationId " +
@@ -244,7 +237,6 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Query(value = "SELECT COUNT(*) > 0 FROM events WHERE event_id = :id", nativeQuery = true)
     boolean existsByIdNative(@Param("id") Long id);
 
-    // ============ METODE JPQL PENTRU COMPATIBILITATE ============
 
     @Query("SELECT e FROM Event e WHERE e.host.id = :hostId")
     List<Event> findByHostId(@Param("hostId") Long hostId);

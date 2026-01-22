@@ -1,12 +1,21 @@
 import React, { useEffect, useState } from "react";
 
-interface Event {
-  event_id: number;
+interface Location {
+  id: number;
   name: string;
-  location_id: number;
-  start_time: string;
-  end_time: string;
-  [key: string]: any;
+}
+
+interface Sport {
+  id: number;
+  name: string;
+}
+
+interface Event {
+  id: number;
+  sport: Sport;
+  location: Location;
+  startTime: string;
+  endTime: string;
 }
 
 const PopularEventsPage: React.FC = () => {
@@ -14,13 +23,26 @@ const PopularEventsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/events/popular")
-      .then((res) => res.json())
+    fetch("http://localhost:8080/api/admin/stats/popular-locations")
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error("Network response was not ok");
+        }
+        return res.json();
+      })
       .then((data) => {
         setEvents(data);
         setLoading(false);
+      })
+      .catch(err => {
+        console.error("Fetch error:", err);
+        setLoading(false);
       });
   }, []);
+
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleString();
+  };
 
   return (
     <div>
@@ -29,10 +51,11 @@ const PopularEventsPage: React.FC = () => {
         <p>Se încarcă...</p>
       ) : (
         <ul>
-          {events.map((ev) => (
-            <li key={ev.event_id}>
-              <b>{ev.name || `Eveniment #${ev.event_id}`}</b> (Locație #{ev.location_id})<br/>
-              {ev.start_time} - {ev.end_time}
+          {events.map((event) => (
+            <li key={event.id}>
+              <b>{event.sport.name} la {event.location.name}</b><br/>
+              De la: {formatDate(event.startTime)} <br/>
+              Până la: {formatDate(event.endTime)}
             </li>
           ))}
         </ul>

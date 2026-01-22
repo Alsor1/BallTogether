@@ -19,7 +19,6 @@ import java.util.Optional;
 @Repository
 public interface RefereeRepository extends JpaRepository<Referee, Long> {
 
-    // ============ SELECT QUERIES WITH JOINS (SQL NATIVE) ============
 
     // JOIN Query: Referee cu User
     @Query(value = "SELECT r.* FROM referees r " +
@@ -47,7 +46,6 @@ public interface RefereeRepository extends JpaRepository<Referee, Long> {
     @Query(value = "SELECT * FROM referees WHERE rate_per_hour <= :maxRate", nativeQuery = true)
     List<Referee> findByMaxRateNative(@Param("maxRate") BigDecimal maxRate);
 
-    // ============ INSERT QUERY (SQL NATIVE) ============
 
     @Modifying
     @Transactional
@@ -67,8 +65,6 @@ public interface RefereeRepository extends JpaRepository<Referee, Long> {
     @Query(value = "INSERT INTO referee_sports (referee_id, sport_id) VALUES (:refereeId, :sportId)", nativeQuery = true)
     void insertRefereeSportNative(@Param("refereeId") Long refereeId, @Param("sportId") Long sportId);
 
-    // ============ UPDATE QUERY (SQL NATIVE) ============
-
     @Modifying
     @Transactional
     @Query(value = "UPDATE referees SET bio = :bio, rate_per_hour = :ratePerHour, image_url = :imageUrl " +
@@ -78,7 +74,6 @@ public interface RefereeRepository extends JpaRepository<Referee, Long> {
                              @Param("ratePerHour") BigDecimal ratePerHour,
                              @Param("imageUrl") String imageUrl);
 
-    // ============ DELETE QUERIES (SQL NATIVE) ============
 
     @Modifying
     @Transactional
@@ -95,7 +90,6 @@ public interface RefereeRepository extends JpaRepository<Referee, Long> {
     @Query(value = "DELETE FROM referees WHERE user_id = :userId", nativeQuery = true)
     void deleteByUserIdNative(@Param("userId") Long userId);
 
-    // ============ COMPLEX QUERIES ============
 
     // Query cu AVG - tarif mediu al arbitrilor
     @Query(value = "SELECT AVG(rate_per_hour) FROM referees", nativeQuery = true)

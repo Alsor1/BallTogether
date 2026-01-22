@@ -1,7 +1,4 @@
-/** Clasa pentru LocationRepository
- * @author Avram Sorin-Alexandru
- * @version 10 January 2026
- */
+
 package com.balltogether.backend.repository;
 
 import com.balltogether.backend.entity.Location;
@@ -18,7 +15,25 @@ import java.util.Optional;
 @Repository
 public interface LocationRepository extends JpaRepository<Location, Long> {
 
-    // ============ SELECT QUERIES WITH JOINS (SQL NATIVE) ============
+    // Top 5 locații după numărul total de ore rezervate într-o anumită lună și an
+    @Query(value = "SELECT l.*, SUM(EXTRACT(EPOCH FROM (e.end_time - e.start_time))/3600) AS total_hours " +
+                   "FROM locations l " +
+                   "JOIN events e ON l.location_id = e.location_id " +
+                   "WHERE EXTRACT(YEAR FROM e.start_time) = :year " +
+                   "AND EXTRACT(MONTH FROM e.start_time) = :month " +
+                   "GROUP BY l.location_id " +
+                   "ORDER BY total_hours DESC " +
+                   "LIMIT 5", nativeQuery = true)
+    List<Object[]> findTop5LocationsByHoursForMonth(@Param("year") int year, @Param("month") int month);
+
+    // Interogare cu subquery (NOT EXISTS) și parametru variabil:
+    // Returnează locațiile care NU au niciun eveniment într-o anumită lună și an
+    @Query(value = "SELECT * FROM locations l WHERE NOT EXISTS (" +
+                   "SELECT 1 FROM events e WHERE e.location_id = l.location_id " +
+                   "AND EXTRACT(YEAR FROM e.start_time) = :year " +
+                   "AND EXTRACT(MONTH FROM e.start_time) = :month)", nativeQuery = true)
+    List<Location> findLocationsWithoutEventsInMonth(@Param("year") int year, @Param("month") int month);
+
 
     // JOIN Query 1: Locations cu sports (LEFT JOIN)
     @Query(value = "SELECT DISTINCT l.* FROM locations l " +
@@ -51,8 +66,6 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     @Query(value = "SELECT * FROM locations WHERE capacity >= :minCapacity", nativeQuery = true)
     List<Location> findByMinCapacityNative(@Param("minCapacity") Integer minCapacity);
 
-    // ============ INSERT QUERY (SQL NATIVE) ============
-
     @Modifying
     @Transactional
     @Query(value = "INSERT INTO locations (name, address, price_per_hour, capacity, latitude, longitude, image_url) " +
@@ -74,7 +87,6 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     @Query(value = "INSERT INTO location_sports (location_id, sport_id) VALUES (:locationId, :sportId)", nativeQuery = true)
     void insertLocationSportNative(@Param("locationId") Long locationId, @Param("sportId") Long sportId);
 
-    // ============ UPDATE QUERY (SQL NATIVE) ============
 
     @Modifying
     @Transactional
@@ -90,8 +102,6 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
                               @Param("longitude") Double longitude,
                               @Param("imageUrl") String imageUrl);
 
-    // ============ DELETE QUERIES (SQL NATIVE) ============
-
     @Modifying
     @Transactional
     @Query(value = "DELETE FROM location_sports WHERE location_id = :locationId", nativeQuery = true)
@@ -102,7 +112,6 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     @Query(value = "DELETE FROM locations WHERE location_id = :id", nativeQuery = true)
     void deleteByIdNative(@Param("id") Long id);
 
-    // ============ COMPLEX QUERIES ============
 
     // Query cu AVG - pret mediu pe locatie
     @Query(value = "SELECT AVG(price_per_hour) FROM locations", nativeQuery = true)
@@ -124,5 +133,6 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
 
     // Verificare existenta
     @Query(value = "SELECT COUNT(*) > 0 FROM locations WHERE location_id = :id", nativeQuery = true)
+
     boolean existsByIdNative(@Param("id") Long id);
 }

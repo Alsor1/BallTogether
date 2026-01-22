@@ -16,7 +16,6 @@ import java.util.Optional;
 @Repository
 public interface SportRepository extends JpaRepository<Sport, Long> {
 
-    // ============ SELECT QUERIES (SQL NATIVE) ============
 
     @Query(value = "SELECT * FROM sports", nativeQuery = true)
     List<Sport> findAllNative();
@@ -29,8 +28,6 @@ public interface SportRepository extends JpaRepository<Sport, Long> {
 
     @Query(value = "SELECT * FROM sports WHERE name LIKE CONCAT('%', :search, '%')", nativeQuery = true)
     List<Sport> searchByNameNative(@Param("search") String search);
-
-    // ============ COMPLEX QUERIES ============
 
     // Query cu COUNT - numara sporturile
     @Query(value = "SELECT COUNT(*) FROM sports", nativeQuery = true)

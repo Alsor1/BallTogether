@@ -18,7 +18,6 @@ import java.util.Optional;
 @Repository
 public interface UserRepository extends JpaRepository<Users, Long> {
 
-    // ============ SELECT QUERIES (SQL NATIVE) ============
 
     // Query simplu cu parametru variabil
     @Query(value = "SELECT * FROM users WHERE email = :email", nativeQuery = true)
@@ -40,7 +39,6 @@ public interface UserRepository extends JpaRepository<Users, Long> {
     @Query(value = "SELECT * FROM users WHERE role = :role", nativeQuery = true)
     List<Users> findByRoleNative(@Param("role") String role);
 
-    // ============ INSERT QUERY (SQL NATIVE) ============
 
     @Modifying
     @Transactional
@@ -51,7 +49,6 @@ public interface UserRepository extends JpaRepository<Users, Long> {
                           @Param("passwordHash") String passwordHash,
                           @Param("role") String role);
 
-    // ============ UPDATE QUERIES (SQL NATIVE) ============
 
     @Modifying
     @Transactional
@@ -65,20 +62,16 @@ public interface UserRepository extends JpaRepository<Users, Long> {
                           @Param("fullName") String fullName, 
                           @Param("email") String email);
 
-    // ============ DELETE QUERY (SQL NATIVE) ============
 
     @Modifying
     @Transactional
     @Query(value = "DELETE FROM users WHERE user_id = :id", nativeQuery = true)
     void deleteByIdNative(@Param("id") Long id);
 
-    // ============ COMPLEX QUERIES ============
 
-    // Query cu COUNT - numara utilizatorii pe rol
     @Query(value = "SELECT role, COUNT(*) as count FROM users GROUP BY role", nativeQuery = true)
     List<Object[]> countUsersByRole();
-
-    // Query cu HAVING - roluri cu mai mult de N utilizatori
+    
     @Query(value = "SELECT role, COUNT(*) as count FROM users " +
                    "GROUP BY role HAVING COUNT(*) >= :minCount", nativeQuery = true)
     List<Object[]> findRolesWithMinUsers(@Param("minCount") int minCount);

@@ -47,7 +47,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
                              @Param("paymentStatus") String paymentStatus,
                              @Param("createdAt") LocalDateTime createdAt);
 
-    // ============ DELETE QUERIES (SQL NATIVE) ============
 
     // Sterge toate booking-urile unui utilizator (payer)
     @Modifying

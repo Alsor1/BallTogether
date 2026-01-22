@@ -1,14 +1,10 @@
 import React, { useEffect, useState } from "react";
 
 interface Location {
-  location_id: number;
+  id: number;
   name: string;
   address: string;
-  price_per_hour: number;
-  capacity: number;
-  latitude: number;
-  longitude: number;
-  image_url: string;
+  price: number;
 }
 
 const PremiumLocationsPage: React.FC = () => {
@@ -16,12 +12,14 @@ const PremiumLocationsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/locations/premium")
+    // URL corectat către AdminController
+    fetch("http://localhost:8080/api/admin/stats/locations-above-average")
       .then((res) => res.json())
       .then((data) => {
         setLocations(data);
         setLoading(false);
-      });
+      })
+      .catch(err => console.error(err));
   }, []);
 
   return (
@@ -32,8 +30,8 @@ const PremiumLocationsPage: React.FC = () => {
       ) : (
         <ul>
           {locations.map((loc) => (
-            <li key={loc.location_id}>
-              <b>{loc.name}</b> - {loc.address} ({loc.price_per_hour} lei/oră)
+            <li key={loc.id}>
+              <b>{loc.name}</b> - {loc.address} ({loc.price} lei/oră)
             </li>
           ))}
         </ul>
