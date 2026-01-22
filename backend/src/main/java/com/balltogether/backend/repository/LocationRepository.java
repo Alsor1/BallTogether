@@ -65,7 +65,7 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
                               @Param("longitude") Double longitude,
                               @Param("imageUrl") String imageUrl);
 
-    @Query(value = "SELECT LAST_INSERT_ID()", nativeQuery = true)
+    @Query(value = "SELECT currval(pg_get_serial_sequence('locations', 'location_id'))", nativeQuery = true)
     Long getLastInsertedId();
 
     // Insert pentru relatia many-to-many location_sports

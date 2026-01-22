@@ -33,6 +33,10 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = "SELECT LAST_INSERT_ID()", nativeQuery = true)
     Long getLastInsertedId();
 
+    // PostgreSQL - obtine ultimul ID inserat pentru events
+    @Query(value = "SELECT currval(pg_get_serial_sequence('events', 'event_id'))", nativeQuery = true)
+    Long getLastInsertedEventId();
+
     @Modifying
     @Transactional
     @Query(value = "INSERT INTO bookings (event_id, payer_user_id, total_amount, payment_status, created_at) " +
@@ -42,4 +46,18 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
                              @Param("totalAmount") BigDecimal totalAmount,
                              @Param("paymentStatus") String paymentStatus,
                              @Param("createdAt") LocalDateTime createdAt);
+
+    // ============ DELETE QUERIES (SQL NATIVE) ============
+
+    // Sterge toate booking-urile unui utilizator (payer)
+    @Modifying
+    @Transactional
+    @Query(value = "DELETE FROM bookings WHERE payer_user_id = :userId", nativeQuery = true)
+    void deleteByPayerUserIdNative(@Param("userId") Long userId);
+
+    // Sterge booking-urile pentru un anumit eveniment
+    @Modifying
+    @Transactional
+    @Query(value = "DELETE FROM bookings WHERE event_id = :eventId", nativeQuery = true)
+    void deleteByEventIdNative(@Param("eventId") Long eventId);
 }

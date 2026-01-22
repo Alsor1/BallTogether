@@ -37,15 +37,33 @@ interface Event {
   } | null;
 }
 
+interface RefereeProfile {
+  id: number;
+  name: string;
+  sports: string[];
+  bio: string;
+  ratePerHour: number;
+  imageUrl: string;
+}
+
 const Dashboard: React.FC = () => {
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
   const [inviteEmail, setInviteEmail] = useState<string>('');
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
   const [inviteLoading, setInviteLoading] = useState(false);
+  
+  // Referee profile states
+  const [refereeProfile, setRefereeProfile] = useState<RefereeProfile | null>(null);
+  const [showEditRefereeModal, setShowEditRefereeModal] = useState(false);
+  const [editRefereeBio, setEditRefereeBio] = useState('');
+  const [editRefereeRate, setEditRefereeRate] = useState(50);
+  const [editRefereeImage, setEditRefereeImage] = useState('');
+  const [refereeUpdateLoading, setRefereeUpdateLoading] = useState(false);
 
   const userId = localStorage.getItem('userId');
   const userName = localStorage.getItem('userName') || 'Player';
+  const userRole = localStorage.getItem('userRole');
 
   const fetchMyEvents = async () => {
       if (!userId) {
@@ -66,9 +84,64 @@ const Dashboard: React.FC = () => {
       }
   };
 
+  const fetchRefereeProfile = async () => {
+    if (!userId || userRole !== 'Referee') return;
+    
+    try {
+      const response = await fetch(`http://localhost:8080/api/referees/user/${userId}`);
+      if (response.ok) {
+        const data = await response.json();
+        setRefereeProfile(data);
+      }
+    } catch (err) {
+      console.error('Error fetching referee profile:', err);
+    }
+  };
+
   useEffect(() => {
     fetchMyEvents();
+    fetchRefereeProfile();
   }, [userId]);
+
+  const handleEditRefereeProfile = () => {
+    if (refereeProfile) {
+      setEditRefereeBio(refereeProfile.bio || '');
+      setEditRefereeRate(refereeProfile.ratePerHour || 50);
+      setEditRefereeImage(refereeProfile.imageUrl || '');
+      setShowEditRefereeModal(true);
+    }
+  };
+
+  const handleUpdateRefereeProfile = async () => {
+    if (!userId) return;
+    
+    setRefereeUpdateLoading(true);
+    try {
+      const response = await fetch(`http://localhost:8080/api/referees/user/${userId}/bio`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bio: editRefereeBio,
+          ratePerHour: editRefereeRate,
+          imageUrl: editRefereeImage
+        })
+      });
+
+      if (response.ok) {
+        alert('Profile updated successfully!');
+        setShowEditRefereeModal(false);
+        fetchRefereeProfile();
+      } else {
+        const errorMsg = await response.text();
+        alert(`Failed: ${errorMsg}`);
+      }
+    } catch (err) {
+      console.error('Error updating profile:', err);
+      alert('Error updating profile');
+    } finally {
+      setRefereeUpdateLoading(false);
+    }
+  };
 
   const handleInvite = async (eventId: number) => {
     if (!inviteEmail) {
@@ -127,6 +200,33 @@ const Dashboard: React.FC = () => {
         <h1>Welcome, {userName}!</h1>
         <p>Manage your hosted games and upcoming matches.</p>
       </div>
+
+      {/* Referee Profile Section */}
+      {userRole === 'Referee' && refereeProfile && (
+        <div className="referee-profile-section">
+          <div className="referee-profile-card">
+            <div className="referee-profile-header">
+              <h2>🏁 My Referee Profile</h2>
+              <button className="edit-profile-btn" onClick={handleEditRefereeProfile}>
+                ✏️ Edit Profile
+              </button>
+            </div>
+            <div className="referee-profile-content">
+              {refereeProfile.imageUrl && (
+                <div 
+                  className="referee-profile-image" 
+                  style={{ backgroundImage: `url(${refereeProfile.imageUrl})` }}
+                ></div>
+              )}
+              <div className="referee-profile-info">
+                <p><strong>Rate:</strong> ${refereeProfile.ratePerHour}/hour</p>
+                <p><strong>Sports:</strong> {refereeProfile.sports?.join(', ') || 'Not specified'}</p>
+                <p><strong>Bio:</strong> {refereeProfile.bio || 'No bio added yet'}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="loading-state">Loading your schedule...</div>
@@ -228,6 +328,61 @@ const Dashboard: React.FC = () => {
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Edit Referee Profile Modal */}
+      {showEditRefereeModal && (
+        <div className="modal-overlay" onClick={() => setShowEditRefereeModal(false)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()}>
+            <h3>✏️ Edit Referee Profile</h3>
+            
+            <div className="form-group">
+              <label>Bio</label>
+              <textarea
+                value={editRefereeBio}
+                onChange={(e) => setEditRefereeBio(e.target.value)}
+                placeholder="Tell us about your experience as a referee..."
+                rows={4}
+              />
+            </div>
+            
+            <div className="form-group">
+              <label>Rate per Hour ($)</label>
+              <input
+                type="number"
+                value={editRefereeRate}
+                onChange={(e) => setEditRefereeRate(parseFloat(e.target.value) || 50)}
+                min={0}
+              />
+            </div>
+            
+            <div className="form-group">
+              <label>Profile Image URL</label>
+              <input
+                type="text"
+                value={editRefereeImage}
+                onChange={(e) => setEditRefereeImage(e.target.value)}
+                placeholder="https://..."
+              />
+            </div>
+            
+            <div className="modal-actions">
+              <button 
+                className="btn btn-secondary" 
+                onClick={() => setShowEditRefereeModal(false)}
+              >
+                Cancel
+              </button>
+              <button 
+                className="btn btn-primary" 
+                onClick={handleUpdateRefereeProfile}
+                disabled={refereeUpdateLoading}
+              >
+                {refereeUpdateLoading ? 'Saving...' : '💾 Save Changes'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

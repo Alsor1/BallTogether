@@ -24,7 +24,8 @@ public class UserService {
     }
 
     public Optional<Users> findByEmail(String email) {
-        return userRepository.findByEmail(email);
+        // Foloseste SQL native: SELECT * FROM users WHERE email = :email
+        return userRepository.findByEmailNative(email);
     }
 
     public boolean checkPassword(String rawPassword, String encodedPassword) {
@@ -32,10 +33,17 @@ public class UserService {
     }
 
     public void registerUser(Users user) {
-        if (userRepository.findByEmail(user.getEmail()).isPresent()) {
+        // Verificare cu SQL native
+        if (userRepository.findByEmailNative(user.getEmail()).isPresent()) {
             throw new IllegalStateException("Email already taken");
         }
-        user.setPasswordHash(passwordEncoder.encode(user.getPasswordHash()));
-        userRepository.save(user);
+        // INSERT SQL native: INSERT INTO users (full_name, email, password_hash, role) VALUES (...)
+        String encodedPassword = passwordEncoder.encode(user.getPasswordHash());
+        userRepository.insertUserNative(
+            user.getFullName(),
+            user.getEmail(),
+            encodedPassword,
+            user.getRole() != null ? user.getRole() : "User"
+        );
     }
 }

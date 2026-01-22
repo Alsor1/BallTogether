@@ -26,7 +26,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     List<Event> findAllNative();
 
     // Query cu parametru variabil - by ID
-    @Query(value = "SELECT * FROM events WHERE id = :id", nativeQuery = true)
+    @Query(value = "SELECT * FROM events WHERE event_id = :id", nativeQuery = true)
     Optional<Event> findByIdNative(@Param("id") Long id);
 
     // JOIN Query 1: Evenimente cu host (INNER JOIN cu users)
@@ -103,7 +103,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                                       @Param("endTime") LocalDateTime endTime,
                                       @Param("status") String status);
 
-    @Query(value = "SELECT LAST_INSERT_ID()", nativeQuery = true)
+    @Query(value = "SELECT currval(pg_get_serial_sequence('events', 'event_id'))", nativeQuery = true)
     Long getLastInsertedId();
 
     // Insert participant in event (many-to-many)
@@ -116,22 +116,22 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     @Modifying
     @Transactional
-    @Query(value = "UPDATE events SET status = :status WHERE id = :id", nativeQuery = true)
+    @Query(value = "UPDATE events SET status = :status WHERE event_id = :id", nativeQuery = true)
     void updateStatusNative(@Param("id") Long id, @Param("status") String status);
 
     @Modifying
     @Transactional
-    @Query(value = "UPDATE events SET referee_id = :refereeId WHERE id = :id", nativeQuery = true)
+    @Query(value = "UPDATE events SET referee_id = :refereeId WHERE event_id = :id", nativeQuery = true)
     void updateRefereeNative(@Param("id") Long id, @Param("refereeId") Long refereeId);
 
     @Modifying
     @Transactional
-    @Query(value = "UPDATE events SET referee_id = NULL WHERE id = :id", nativeQuery = true)
+    @Query(value = "UPDATE events SET referee_id = NULL WHERE event_id = :id", nativeQuery = true)
     void removeRefereeNative(@Param("id") Long id);
 
     @Modifying
     @Transactional
-    @Query(value = "UPDATE events SET start_time = :startTime, end_time = :endTime WHERE id = :id", nativeQuery = true)
+    @Query(value = "UPDATE events SET start_time = :startTime, end_time = :endTime WHERE event_id = :id", nativeQuery = true)
     void updateEventTimeNative(@Param("id") Long id, 
                                @Param("startTime") LocalDateTime startTime, 
                                @Param("endTime") LocalDateTime endTime);
@@ -148,9 +148,15 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Query(value = "DELETE FROM event_participants WHERE event_id = :eventId AND user_id = :userId", nativeQuery = true)
     void deleteParticipantNative(@Param("eventId") Long eventId, @Param("userId") Long userId);
 
+    // Sterge toate participarile unui utilizator din toate evenimentele
     @Modifying
     @Transactional
-    @Query(value = "DELETE FROM events WHERE id = :id", nativeQuery = true)
+    @Query(value = "DELETE FROM event_participants WHERE user_id = :userId", nativeQuery = true)
+    void deleteAllParticipationsByUserIdNative(@Param("userId") Long userId);
+
+    @Modifying
+    @Transactional
+    @Query(value = "DELETE FROM events WHERE event_id = :id", nativeQuery = true)
     void deleteByIdNative(@Param("id") Long id);
 
     @Modifying
@@ -161,16 +167,16 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     // ============ COMPLEX QUERIES (SQL NATIVE) ============
 
     // Query 1 cu GROUP BY - numara evenimente pe locatie
-    @Query(value = "SELECT l.name, COUNT(e.id) as event_count FROM events e " +
+    @Query(value = "SELECT l.name, COUNT(e.event_id) as event_count FROM events e " +
                    "INNER JOIN locations l ON e.location_id = l.location_id " +
                    "GROUP BY e.location_id, l.name", nativeQuery = true)
     List<Object[]> countEventsByLocation();
 
     // Query 2 cu GROUP BY si HAVING - locatii cu minim N evenimente
-    @Query(value = "SELECT l.name, COUNT(e.id) as event_count FROM events e " +
+    @Query(value = "SELECT l.name, COUNT(e.event_id) as event_count FROM events e " +
                    "INNER JOIN locations l ON e.location_id = l.location_id " +
                    "GROUP BY e.location_id, l.name " +
-                   "HAVING COUNT(e.id) >= :minEvents", nativeQuery = true)
+                   "HAVING COUNT(e.event_id) >= :minEvents", nativeQuery = true)
     List<Object[]> findLocationsWithMinEvents(@Param("minEvents") int minEvents);
 
     // Query 3 cu COUNT si GROUP BY - evenimente pe status
@@ -235,7 +241,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                                         @Param("endTime") LocalDateTime endTime);
 
     // Verifica existenta eveniment
-    @Query(value = "SELECT COUNT(*) > 0 FROM events WHERE id = :id", nativeQuery = true)
+    @Query(value = "SELECT COUNT(*) > 0 FROM events WHERE event_id = :id", nativeQuery = true)
     boolean existsByIdNative(@Param("id") Long id);
 
     // ============ METODE JPQL PENTRU COMPATIBILITATE ============

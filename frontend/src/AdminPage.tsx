@@ -68,9 +68,25 @@ const AdminPage: React.FC = () => {
   const [showAddLocationModal, setShowAddLocationModal] = useState(false);
   const [showAddRefereeModal, setShowAddRefereeModal] = useState(false);
   const [showEventDetailsModal, setShowEventDetailsModal] = useState(false);
+  const [showEditUserModal, setShowEditUserModal] = useState(false);
+  const [showEditLocationModal, setShowEditLocationModal] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [selectedLocation, setSelectedLocation] = useState<Location | null>(null);
+  const [editUserName, setEditUserName] = useState('');
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const [newParticipantEmail, setNewParticipantEmail] = useState('');
   const [refereeUserSearch, setRefereeUserSearch] = useState('');
+
+  const [editLocationForm, setEditLocationForm] = useState({
+    name: '',
+    address: '',
+    price: 0,
+    capacity: 10,
+    latitude: 0,
+    longitude: 0,
+    imageUrl: '',
+    sportIds: [] as number[]
+  });
 
   const [locationForm, setLocationForm] = useState({
     name: '',
@@ -196,6 +212,39 @@ const AdminPage: React.FC = () => {
       }
     } catch (error) {
       showMessage('error', 'Failed to change role');
+    }
+  };
+
+  const handleEditUser = (user: User) => {
+    setSelectedUser(user);
+    setEditUserName(user.fullName);
+    setShowEditUserModal(true);
+  };
+
+  const handleUpdateUserName = async () => {
+    if (!selectedUser || !editUserName.trim()) {
+      showMessage('error', 'Name is required');
+      return;
+    }
+    
+    try {
+      const res = await fetch(`http://localhost:8080/api/admin/users/${selectedUser.id}/name`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fullName: editUserName.trim() })
+      });
+      if (res.ok) {
+        showMessage('success', 'User name updated successfully');
+        setShowEditUserModal(false);
+        setSelectedUser(null);
+        setEditUserName('');
+        fetchAllData();
+      } else {
+        const error = await res.text();
+        showMessage('error', error);
+      }
+    } catch (error) {
+      showMessage('error', 'Failed to update user name');
     }
   };
 
@@ -375,6 +424,76 @@ const AdminPage: React.FC = () => {
     }
   };
 
+  const handleEditLocation = (location: Location) => {
+    setSelectedLocation(location);
+    setEditLocationForm({
+      name: location.name,
+      address: location.address,
+      price: location.price,
+      capacity: location.players,
+      latitude: location.latitude,
+      longitude: location.longitude,
+      imageUrl: location.imageUrl || '',
+      sportIds: location.sports?.map(s => s.id) || []
+    });
+    setShowEditLocationModal(true);
+  };
+
+  const handleUpdateLocation = async () => {
+    if (!selectedLocation) return;
+    if (!editLocationForm.name || !editLocationForm.address) {
+      showMessage('error', 'Name and address are required');
+      return;
+    }
+    
+    try {
+      const res = await fetch(`http://localhost:8080/api/admin/locations/${selectedLocation.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editLocationForm)
+      });
+      if (res.ok) {
+        showMessage('success', 'Location updated successfully');
+        setShowEditLocationModal(false);
+        setSelectedLocation(null);
+        fetchAllData();
+      } else {
+        const error = await res.text();
+        showMessage('error', error);
+      }
+    } catch (error) {
+      showMessage('error', 'Failed to update location');
+    }
+  };
+
+  const handleAssignReferee = async (eventId: number, refereeId: number | null) => {
+    try {
+      const res = await fetch(`http://localhost:8080/api/admin/events/${eventId}/referee`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refereeId: refereeId || 0 })
+      });
+      if (res.ok) {
+        showMessage('success', refereeId ? 'Referee assigned successfully' : 'Referee removed from event');
+        fetchAllData();
+        // Update selected event if modal is open
+        if (selectedEvent && selectedEvent.id === eventId) {
+          const updatedEvents = await fetch('http://localhost:8080/api/admin/events');
+          if (updatedEvents.ok) {
+            const eventsData = await updatedEvents.json();
+            const updated = eventsData.find((e: Event) => e.id === eventId);
+            if (updated) setSelectedEvent(updated);
+          }
+        }
+      } else {
+        const error = await res.text();
+        showMessage('error', error);
+      }
+    } catch (error) {
+      showMessage('error', 'Failed to assign referee');
+    }
+  };
+
   const filteredUsers = users.filter(u => 
     u.fullName.toLowerCase().includes(searchTerm.toLowerCase()) ||
     u.email.toLowerCase().includes(searchTerm.toLowerCase())
@@ -513,6 +632,12 @@ const AdminPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="actions">
+                      <button 
+                        className="btn btn-info"
+                        onClick={() => handleEditUser(user)}
+                      >
+                        ✏️ Edit
+                      </button>
                       <select
                         value={user.role || 'User'}
                         onChange={(e) => handleChangeRole(user.id, e.target.value)}
@@ -716,6 +841,12 @@ const AdminPage: React.FC = () => {
                     </td>
                     <td className="actions">
                       <button 
+                        className="btn btn-info"
+                        onClick={() => handleEditLocation(location)}
+                      >
+                        ✏️ Edit
+                      </button>
+                      <button 
                         className="btn btn-danger"
                         onClick={() => handleDeleteLocation(location.id)}
                       >
@@ -758,7 +889,21 @@ const AdminPage: React.FC = () => {
             
             <div className="form-group">
               <label>Referee:</label>
-              <p>{selectedEvent.referee?.user?.fullName || 'None assigned'}</p>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                <select
+                  value={selectedEvent.referee?.id || 0}
+                  onChange={(e) => handleAssignReferee(selectedEvent.id, parseInt(e.target.value) || null)}
+                  className="btn btn-secondary"
+                  style={{ padding: '0.4rem', flex: 1 }}
+                >
+                  <option value={0}>None (No Referee)</option>
+                  {referees.map(ref => (
+                    <option key={ref.id} value={ref.id}>
+                      {ref.user?.fullName} - ${ref.ratePerHour}/hr
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             
             <div className="form-group">
@@ -1025,6 +1170,152 @@ const AdminPage: React.FC = () => {
               </button>
               <button className="btn btn-primary" onClick={handleCreateReferee}>
                 ➕ Create Referee
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit User Modal */}
+      {showEditUserModal && selectedUser && (
+        <div className="modal-overlay" onClick={() => setShowEditUserModal(false)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()}>
+            <h3>✏️ Edit User</h3>
+            
+            <div className="form-group">
+              <label>User ID:</label>
+              <p>{selectedUser.id}</p>
+            </div>
+            
+            <div className="form-group">
+              <label>Email:</label>
+              <p>{selectedUser.email}</p>
+            </div>
+            
+            <div className="form-group">
+              <label>Full Name *</label>
+              <input
+                type="text"
+                value={editUserName}
+                onChange={(e) => setEditUserName(e.target.value)}
+                placeholder="Enter full name"
+              />
+            </div>
+            
+            <div className="modal-actions">
+              <button className="btn btn-secondary" onClick={() => setShowEditUserModal(false)}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" onClick={handleUpdateUserName}>
+                💾 Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Location Modal */}
+      {showEditLocationModal && selectedLocation && (
+        <div className="modal-overlay" onClick={() => setShowEditLocationModal(false)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()}>
+            <h3>✏️ Edit Location</h3>
+            
+            <div className="form-group">
+              <label>Name *</label>
+              <input
+                type="text"
+                value={editLocationForm.name}
+                onChange={(e) => setEditLocationForm({...editLocationForm, name: e.target.value})}
+                placeholder="e.g., Central Stadium"
+              />
+            </div>
+            
+            <div className="form-group">
+              <label>Address *</label>
+              <input
+                type="text"
+                value={editLocationForm.address}
+                onChange={(e) => setEditLocationForm({...editLocationForm, address: e.target.value})}
+                placeholder="e.g., 123 Main Street"
+              />
+            </div>
+            
+            <div className="form-group">
+              <label>Price per Hour ($)</label>
+              <input
+                type="number"
+                value={editLocationForm.price}
+                onChange={(e) => setEditLocationForm({...editLocationForm, price: parseFloat(e.target.value) || 0})}
+              />
+            </div>
+            
+            <div className="form-group">
+              <label>Capacity (players)</label>
+              <input
+                type="number"
+                value={editLocationForm.capacity}
+                onChange={(e) => setEditLocationForm({...editLocationForm, capacity: parseInt(e.target.value) || 10})}
+              />
+            </div>
+            
+            <div className="form-group">
+              <label>Latitude</label>
+              <input
+                type="number"
+                step="0.000001"
+                value={editLocationForm.latitude}
+                onChange={(e) => setEditLocationForm({...editLocationForm, latitude: parseFloat(e.target.value) || 0})}
+              />
+            </div>
+            
+            <div className="form-group">
+              <label>Longitude</label>
+              <input
+                type="number"
+                step="0.000001"
+                value={editLocationForm.longitude}
+                onChange={(e) => setEditLocationForm({...editLocationForm, longitude: parseFloat(e.target.value) || 0})}
+              />
+            </div>
+            
+            <div className="form-group">
+              <label>Image URL</label>
+              <input
+                type="text"
+                value={editLocationForm.imageUrl}
+                onChange={(e) => setEditLocationForm({...editLocationForm, imageUrl: e.target.value})}
+                placeholder="https://..."
+              />
+            </div>
+            
+            <div className="form-group">
+              <label>Sports *</label>
+              <div className="checkbox-grid">
+                {sports.map(sport => (
+                  <label key={sport.id} className="checkbox-item">
+                    <input
+                      type="checkbox"
+                      checked={editLocationForm.sportIds.includes(sport.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setEditLocationForm({...editLocationForm, sportIds: [...editLocationForm.sportIds, sport.id]});
+                        } else {
+                          setEditLocationForm({...editLocationForm, sportIds: editLocationForm.sportIds.filter(id => id !== sport.id)});
+                        }
+                      }}
+                    />
+                    <span className="checkbox-label">{sport.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            
+            <div className="modal-actions">
+              <button className="btn btn-secondary" onClick={() => setShowEditLocationModal(false)}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" onClick={handleUpdateLocation}>
+                💾 Save Changes
               </button>
             </div>
           </div>

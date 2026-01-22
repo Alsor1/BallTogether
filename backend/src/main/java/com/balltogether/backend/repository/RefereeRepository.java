@@ -58,7 +58,7 @@ public interface RefereeRepository extends JpaRepository<Referee, Long> {
                              @Param("ratePerHour") BigDecimal ratePerHour,
                              @Param("imageUrl") String imageUrl);
 
-    @Query(value = "SELECT LAST_INSERT_ID()", nativeQuery = true)
+    @Query(value = "SELECT currval(pg_get_serial_sequence('referees', 'referee_id'))", nativeQuery = true)
     Long getLastInsertedId();
 
     // Insert pentru relatia many-to-many referee_sports

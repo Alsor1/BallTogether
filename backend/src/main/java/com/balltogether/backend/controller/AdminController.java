@@ -35,6 +35,9 @@ public class AdminController {
     @Autowired
     private SportRepository sportRepository;
 
+    @Autowired
+    private BookingRepository bookingRepository;
+
     // ============ USER MANAGEMENT (SQL NATIVE) ============
 
     @GetMapping("/users")
@@ -52,29 +55,39 @@ public class AdminController {
                 return ResponseEntity.badRequest().body("User not found");
             }
 
-            // Sterge referee daca exista (SQL native)
+            // 1. Sterge toate booking-urile utilizatorului (SQL native)
+            bookingRepository.deleteByPayerUserIdNative(id);
+
+            // 2. Sterge toate participarile utilizatorului din evenimente (SQL native)
+            eventRepository.deleteAllParticipationsByUserIdNative(id);
+
+            // 3. Sterge referee daca exista (SQL native)
             Optional<Referee> refereeOpt = refereeRepository.findByUserIdNative(id);
             if (refereeOpt.isPresent()) {
                 Referee referee = refereeOpt.get();
+                // Scoate arbitrul din evenimente
+                List<Event> refereeEvents = eventRepository.findByRefereeUserIdNative(id);
+                for (Event event : refereeEvents) {
+                    eventRepository.removeRefereeNative(event.getId());
+                }
                 // Sterge relatiile many-to-many cu sports (SQL native)
                 refereeRepository.deleteRefereeSportsNative(referee.getId());
                 // Sterge referee (SQL native)
                 refereeRepository.deleteByIdNative(referee.getId());
             }
 
-            // Sterge participarile utilizatorului din evenimente (SQL native)
-            // Nu avem acces direct la toate event_participants, dar stergem utilizatorul
-            
-            // Sterge evenimentele gazduite de utilizator (SQL native)
+            // 4. Sterge evenimentele gazduite de utilizator (SQL native)
             List<Event> hostedEvents = eventRepository.findByHostIdNative(id);
             for (Event event : hostedEvents) {
+                // Sterge booking-urile evenimentului
+                bookingRepository.deleteByEventIdNative(event.getId());
                 // Sterge participantii evenimentului (SQL native)
                 eventRepository.deleteEventParticipantsNative(event.getId());
                 // Sterge evenimentul (SQL native)
                 eventRepository.deleteByIdNative(event.getId());
             }
 
-            // Sterge utilizatorul (SQL native: DELETE FROM users WHERE user_id = :id)
+            // 5. Sterge utilizatorul (SQL native: DELETE FROM users WHERE user_id = :id)
             userRepository.deleteByIdNative(id);
             return ResponseEntity.ok("User deleted successfully");
         } catch (Exception e) {
@@ -104,6 +117,31 @@ public class AdminController {
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.internalServerError().body("Error updating role: " + e.getMessage());
+        }
+    }
+
+    @PutMapping("/users/{id}/name")
+    public ResponseEntity<?> updateUserName(@PathVariable Long id, @RequestBody Map<String, String> payload) {
+        try {
+            String newName = payload.get("fullName");
+            if (newName == null || newName.trim().isEmpty()) {
+                return ResponseEntity.badRequest().body("Full name is required");
+            }
+
+            // Foloseste SQL native pentru verificare
+            Optional<Users> userOpt = userRepository.findByIdNative(id);
+            if (userOpt.isEmpty()) {
+                return ResponseEntity.badRequest().body("User not found");
+            }
+
+            Users user = userOpt.get();
+            // UPDATE SQL native: UPDATE users SET full_name = :fullName, email = :email WHERE user_id = :id
+            userRepository.updateUserNative(id, newName.trim(), user.getEmail());
+
+            return ResponseEntity.ok("User name updated successfully");
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.internalServerError().body("Error updating user name: " + e.getMessage());
         }
     }
 
@@ -286,6 +324,43 @@ public class AdminController {
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.internalServerError().body("Error updating status: " + e.getMessage());
+        }
+    }
+
+    @PutMapping("/events/{id}/referee")
+    public ResponseEntity<?> updateEventReferee(@PathVariable Long id, @RequestBody Map<String, Object> payload) {
+        try {
+            // Verificare cu SQL native
+            if (!eventRepository.existsByIdNative(id)) {
+                return ResponseEntity.badRequest().body("Event not found");
+            }
+
+            // Daca refereeId este null sau 0, scoate arbitrul
+            if (!payload.containsKey("refereeId") || payload.get("refereeId") == null) {
+                eventRepository.removeRefereeNative(id);
+                return ResponseEntity.ok("Referee removed from event");
+            }
+
+            Long refereeId = Long.valueOf(payload.get("refereeId").toString());
+            
+            if (refereeId == 0) {
+                eventRepository.removeRefereeNative(id);
+                return ResponseEntity.ok("Referee removed from event");
+            }
+
+            // Verificare referee exista
+            Optional<Referee> refereeOpt = refereeRepository.findByIdNative(refereeId);
+            if (refereeOpt.isEmpty()) {
+                return ResponseEntity.badRequest().body("Referee not found");
+            }
+
+            // UPDATE SQL native: UPDATE events SET referee_id = :refereeId WHERE id = :id
+            eventRepository.updateRefereeNative(id, refereeId);
+
+            return ResponseEntity.ok("Referee assigned to event successfully");
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.internalServerError().body("Error updating referee: " + e.getMessage());
         }
     }
 
