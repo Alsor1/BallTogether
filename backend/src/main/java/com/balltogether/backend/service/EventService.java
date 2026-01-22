@@ -45,6 +45,9 @@ public class EventService {
     }
 
     public void deleteEvent(Long id) {
-        eventRepository.deleteNative(id);
+        // Sterge mai intai participantii (SQL native)
+        eventRepository.deleteEventParticipantsNative(id);
+        // Sterge evenimentul (SQL native)
+        eventRepository.deleteByIdNative(id);
     }
 }

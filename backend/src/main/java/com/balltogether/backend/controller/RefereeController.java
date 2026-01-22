@@ -30,7 +30,8 @@ public class RefereeController {
 
     @GetMapping
     public ResponseEntity<List<RefereeDTO>> getAllReferees() {
-        List<Referee> referees = refereeRepository.findAll();
+        // Foloseste SQL native cu JOIN: SELECT r.* FROM referees r INNER JOIN users u ON r.user_id = u.user_id
+        List<Referee> referees = refereeRepository.findAllWithUserNative();
         return ResponseEntity.ok(convertToDTO(referees, null));
     }
 
@@ -43,9 +44,11 @@ public class RefereeController {
         LocalDateTime start = LocalDateTime.parse(startTime);
         LocalDateTime end = LocalDateTime.parse(endTime);
         
-        List<Long> busyRefereeIds = eventRepository.findBusyRefereeIds(start, end);
+        // Foloseste SQL native: SELECT DISTINCT referee_id FROM events WHERE ...
+        List<Long> busyRefereeIds = eventRepository.findBusyRefereeIdsNative(start, end);
         
-        List<Referee> allReferees = refereeRepository.findAll();
+        // Foloseste SQL native cu JOIN
+        List<Referee> allReferees = refereeRepository.findAllWithUserNative();
         List<Referee> availableReferees = allReferees.stream()
                 .filter(ref -> !busyRefereeIds.contains(ref.getId()))
                 .collect(Collectors.toList());

@@ -35,12 +35,14 @@ public class UserController {
 
     @GetMapping
     public ResponseEntity<List<Users>> getAllUsers() {
-        return ResponseEntity.ok(userRepository.findAll());
+        // Foloseste SQL native: SELECT * FROM users
+        return ResponseEntity.ok(userRepository.findAllNative());
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<Users> getUserById(@PathVariable Long id) {
-        return userRepository.findById(id)
+        // Foloseste SQL native: SELECT * FROM users WHERE user_id = :id
+        return userRepository.findByIdNative(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -48,16 +50,20 @@ public class UserController {
     @PostMapping("/register")
     public ResponseEntity<?> registerUser(@RequestBody RegisterRequest request) {
         try {
-            if (userRepository.findByEmail(request.getEmail()).isPresent()) {
+            // Verificare cu SQL native
+            if (userRepository.findByEmailNative(request.getEmail()).isPresent()) {
                 return ResponseEntity.badRequest().body("Email already registered");
             }
 
-            Users newUser = new Users();
-            newUser.setFullName(request.getFullName());
-            newUser.setEmail(request.getEmail());
-            newUser.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-
-            userRepository.save(newUser);
+            // INSERT SQL native: INSERT INTO users (full_name, email, password_hash, role) VALUES (...)
+            String encodedPassword = passwordEncoder.encode(request.getPassword());
+            userRepository.insertUserNative(
+                request.getFullName(),
+                request.getEmail(),
+                encodedPassword,
+                "User"  // Rol implicit
+            );
+            
             return ResponseEntity.ok("User registered successfully");
         } catch (Exception e) {
             e.printStackTrace();
@@ -68,7 +74,8 @@ public class UserController {
     @PostMapping("/login")
     public ResponseEntity<?> loginUser(@RequestBody LoginRequest request) {
         try {
-            Optional<Users> userOpt = userRepository.findByEmail(request.getEmail());
+            // Foloseste SQL native: SELECT * FROM users WHERE email = :email
+            Optional<Users> userOpt = userRepository.findByEmailNative(request.getEmail());
 
             if (userOpt.isEmpty()) {
                 return ResponseEntity.badRequest().body("User not found");
@@ -92,5 +99,19 @@ public class UserController {
             e.printStackTrace();
             return ResponseEntity.internalServerError().body("Login failed: " + e.getMessage());
         }
+    }
+
+    // Endpoint pentru cautare utilizatori dupa nume (SQL native cu LIKE)
+    @GetMapping("/search")
+    public ResponseEntity<List<Users>> searchUsers(@RequestParam String name) {
+        // Foloseste SQL native cu LIKE: SELECT * FROM users WHERE full_name LIKE '%:name%'
+        return ResponseEntity.ok(userRepository.findByNameContainingNative(name));
+    }
+
+    // Endpoint pentru filtrare utilizatori dupa rol (SQL native)
+    @GetMapping("/role/{role}")
+    public ResponseEntity<List<Users>> getUsersByRole(@PathVariable String role) {
+        // Foloseste SQL native: SELECT * FROM users WHERE role = :role
+        return ResponseEntity.ok(userRepository.findByRoleNative(role));
     }
 }

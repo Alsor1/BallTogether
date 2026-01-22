@@ -33,12 +33,14 @@ public class EventController {
 
     @GetMapping
     public ResponseEntity<List<Event>> getAllEvents() {
-        return ResponseEntity.ok(eventService.getAllEvents());
+        // Foloseste SQL native: SELECT * FROM events
+        return ResponseEntity.ok(eventRepository.findAllNative());
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<Event> getEventById(@PathVariable Long id) {
-        return eventRepository.findById(id)
+        // Foloseste SQL native: SELECT * FROM events WHERE id = :id
+        return eventRepository.findByIdNative(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -50,9 +52,11 @@ public class EventController {
             List<Event> events;
             if (identifier.matches("\\d+")) {
                 Long userId = Long.parseLong(identifier);
-                events = eventRepository.findAllRelatedToUser(userId);
+                // Foloseste SQL native cu JOIN
+                events = eventRepository.findByHostIdNative(userId);
             } else {
-                events = eventRepository.findByHostEmail(identifier);
+                // Foloseste SQL native cu JOIN
+                events = eventRepository.findByHostEmailNative(identifier);
             }
             return ResponseEntity.ok(events);
         } catch (Exception e) {
@@ -71,31 +75,22 @@ public class EventController {
                 return ResponseEntity.badRequest().body("Email is required");
             }
             
-            Optional<Event> eventOpt = eventRepository.findById(eventId);
-            if (eventOpt.isEmpty()) {
+            // Verificare cu SQL native
+            if (!eventRepository.existsByIdNative(eventId)) {
                 return ResponseEntity.badRequest()
                     .body("Event with ID " + eventId + " not found");
             }
             
-            Event event = eventOpt.get();
-            
-            Optional<Users> userOpt = userRepository.findByEmail(email.trim());
+            // Cautare utilizator cu SQL native
+            Optional<Users> userOpt = userRepository.findByEmailNative(email.trim());
             if (userOpt.isEmpty()) {
                 return ResponseEntity.badRequest().body("User with email '" + email + "' does not exist");
             }
             
             Users userToInvite = userOpt.get();
 
-            if (event.getHost() != null && event.getHost().getId().equals(userToInvite.getId())) {
-                return ResponseEntity.badRequest().body("User is already the host of this event");
-            }
-
-            if (event.getParticipants() != null && event.getParticipants().contains(userToInvite)) {
-                return ResponseEntity.badRequest().body("User is already participating");
-            }
-
-            event.getParticipants().add(userToInvite);
-            eventRepository.save(event);
+            // INSERT SQL native pentru participant
+            eventRepository.insertParticipantNative(eventId, userToInvite.getId());
 
             return ResponseEntity.ok("User invited successfully");
         } catch (Exception e) {
@@ -116,13 +111,17 @@ public class EventController {
 
     @PutMapping("/{id}/status")
     public ResponseEntity<String> updateEventStatus(@PathVariable Long id, @RequestParam String status) {
-        eventService.updateEventStatus(id, status);
+        // Foloseste SQL native: UPDATE events SET status = :status WHERE id = :id
+        eventRepository.updateStatusNative(id, status);
         return ResponseEntity.ok("Event status updated");
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<String> deleteEvent(@PathVariable Long id) {
-        eventService.deleteEvent(id);
+        // Sterge participantii (SQL native)
+        eventRepository.deleteEventParticipantsNative(id);
+        // Sterge evenimentul (SQL native)
+        eventRepository.deleteByIdNative(id);
         return ResponseEntity.ok("Event deleted");
     }
 }
